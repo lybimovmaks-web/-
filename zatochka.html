@@ -1,0 +1,195 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<title>Заточка — клиенты</title>
+<style>
+  :root{
+    --bg:#12141a; --card:#1c1f28; --card2:#252936; --accent:#f47fb0;
+    --accent2:#b86bff; --text:#f0f1f5; --muted:#8b90a0; --green:#5fd39a; --red:#ff7a7a;
+  }
+  *{box-sizing:border-box; margin:0; padding:0; -webkit-tap-highlight-color:transparent;}
+  body{font-family:-apple-system,"SF Pro Text",Arial,sans-serif; background:var(--bg); color:var(--text); min-height:100vh; padding-bottom:90px;}
+  header{padding:18px 16px 10px;}
+  header h1{font-size:22px; font-weight:700;}
+  header p{color:var(--muted); font-size:13px; margin-top:2px;}
+  .tabs{display:flex; gap:8px; padding:8px 16px; position:sticky; top:0; background:rgba(18,20,26,.92); backdrop-filter:blur(10px); z-index:10;}
+  .tab{flex:1; text-align:center; padding:10px 0; border-radius:12px; background:var(--card); color:var(--muted); font-weight:600; font-size:15px; cursor:pointer; border:none;}
+  .tab.active{background:linear-gradient(135deg,var(--accent),var(--accent2)); color:#fff;}
+  main{padding:12px 16px;}
+  .search{width:100%; padding:12px 14px; border-radius:12px; border:1px solid #2e3342; background:var(--card); color:var(--text); font-size:16px; margin-bottom:12px;}
+  .btn{display:block; width:100%; padding:14px; border:none; border-radius:14px; background:linear-gradient(135deg,var(--accent),var(--accent2)); color:#fff; font-size:16px; font-weight:600; cursor:pointer; margin:12px 0;}
+  .btn.ghost{background:var(--card); color:var(--text); border:1px solid #2e3342;}
+  .btn.small{width:auto; padding:8px 14px; font-size:14px; border-radius:10px; margin:0;}
+  .card{background:var(--card); border-radius:14px; padding:14px; margin-bottom:10px;}
+  .row{display:flex; justify-content:space-between; align-items:center; gap:8px;}
+  .c-name{font-size:16px; font-weight:600;}
+  .c-phone{color:var(--accent); text-decoration:none; font-size:14px; display:block; margin-top:3px;}
+  .c-sum{font-size:16px; font-weight:700; color:var(--green); white-space:nowrap;}
+  .muted{color:var(--muted); font-size:13px;}
+  .label{font-size:13px; color:var(--muted); margin:10px 0 4px;}
+  input,select,textarea{width:100%; padding:12px 14px; border-radius:12px; border:1px solid #2e3342; background:var(--card); color:var(--text); font-size:16px;}
+  .grid2{display:grid; grid-template-columns:1fr 1fr; gap:10px;}
+  .stat{background:linear-gradient(135deg,var(--accent),var(--accent2)); border-radius:16px; padding:16px; color:#fff; margin-bottom:12px;}
+  .stat .big{font-size:26px; font-weight:800;}
+  .month{display:flex; justify-content:space-between; padding:12px 0; border-bottom:1px solid #2a2f3d;}
+  .month:last-child{border:none;}
+  .fab{position:fixed; bottom:24px; right:20px; width:56px; height:56px; border-radius:50%; border:none; background:linear-gradient(135deg,var(--accent),var(--accent2)); color:#fff; font-size:28px; box-shadow:0 6px 20px rgba(244,127,176,.4); cursor:pointer; z-index:20;}
+  .empty{text-align:center; color:var(--muted); padding:40px 10px; font-size:14px;}
+  .modal{position:fixed; inset:0; background:rgba(0,0,0,.6); z-index:50; display:none; align-items:flex-end; justify-content:center;}
+  .modal.open{display:flex;}
+  .sheet{background:var(--card2); width:100%; max-width:520px; border-radius:20px 20px 0 0; padding:20px 16px calc(20px + env(safe-area-inset-bottom)); max-height:88vh; overflow-y:auto;}
+  .sheet h2{font-size:18px; margin-bottom:8px;}
+  .flex{display:flex; gap:10px;}
+  .flex .btn{margin:12px 0 0;}
+  .del{color:var(--red); font-size:13px; cursor:pointer; margin-top:4px; display:inline-block;}
+  .job{display:flex; justify-content:space-between; padding:9px 0; border-bottom:1px solid #2a2f3d; font-size:14px;}
+  .toolbar{display:flex; gap:8px; margin-top:6px;}
+</style>
+</head>
+<body>
+<header><h1>Заточка</h1><p>клиенты, работы и прибыль</p></header>
+<div class="tabs">
+  <button class="tab active" onclick="showTab('clients')">Клиенты</button>
+  <button class="tab" onclick="showTab('stats')">Прибыль</button>
+</div>
+<main id="view-clients"></main>
+<main id="view-stats" style="display:none"></main>
+<button class="fab" onclick="openAddClient()">+</button>
+
+<div class="modal" id="modal" onclick="if(event.target===this)closeModal()">
+  <div class="sheet" id="sheet"></div>
+</div>
+
+<script>
+const KEY='sharpen_db_v1';
+let db = JSON.parse(localStorage.getItem(KEY) || '{"clients":[]}');
+function save(){localStorage.setItem(KEY, JSON.stringify(db));}
+function uid(){return Date.now()+Math.random().toString(16).slice(2);}
+function esc(s){return (s||'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));}
+function money(n){return new Intl.NumberFormat('ru-RU').format(n)+' \u20BD';}
+function fmtDate(d){const [y,m,dd]=d.split('-');return dd+'.'+m+'.'+y;}
+
+function clientTotal(c){return c.jobs.reduce((s,j)=>s+Number(j.price||0),0);}
+
+function showTab(t){
+  document.querySelectorAll('.tab').forEach((b,i)=>b.classList.toggle('active',(t==='clients')==(i===0)));
+  document.getElementById('view-clients').style.display=t==='clients'?'block':'none';
+  document.getElementById('view-stats').style.display=t==='stats'?'block':'none';
+  render();
+}
+
+function render(){
+  const q=(document.getElementById('searchQ')&&document.getElementById('searchQ').value||'').toLowerCase();
+  const vc=document.getElementById('view-clients');
+  const list=db.clients.filter(c=>(c.name+' '+(c.phone||'')).toLowerCase().includes(q))
+    .sort((a,b)=>a.name.localeCompare(b.name,'ru'));
+  vc.innerHTML=`
+    <input class="search" id="searchQ" placeholder="Поиск по имени или телефону" value="${esc(q)}" oninput="render()">
+    ${db.clients.length?`
+    <div class="card"><div class="row"><span class="muted">Клиентов: ${db.clients.length}</span>
+      <span class="muted">Всего заработано: <b style="color:var(--green)">${money(db.clients.reduce((s,c)=>s+clientTotal(c),0))}</b></span></div>
+      <div class="toolbar"><button class="btn small ghost" onclick="exportData()">Экспорт</button>
+      <button class="btn small ghost" onclick="document.getElementById('importFile').click()">Импорт</button>
+      <input type="file" id="importFile" accept=".json" style="display:none" onchange="importData(this)"></div>
+    </div>
+    ${list.map(c=>`
+      <div class="card" onclick="openClient('${c.id}')">
+        <div class="row">
+          <div><div class="c-name">${esc(c.name)}</div>
+          ${c.phone?`<a class="c-phone" href="tel:${esc(c.phone)}" onclick="event.stopPropagation()">&#9742; ${esc(c.phone)}</a>`:''}
+          <div class="muted">${c.jobs.length?c.jobs.length+' работ':'нет записей'}</div></div>
+          <div class="c-sum">${clientTotal(c)?money(clientTotal(c)):''}</div>
+        </div>
+      </div>`).join('')}`
+    :`<div class="empty">Пока пусто.<br>Нажмите «+», чтобы добавить первого клиента</div>`}`;
+  renderStats();
+}
+
+function renderStats(){
+  const byMonth={};
+  let total=0;
+  db.clients.forEach(c=>c.jobs.forEach(j=>{const m=(j.date||'').slice(0,7); byMonth[m]=(byMonth[m]||0)+Number(j.price||0); total+=Number(j.price||0);}));
+  const now=new Date().toISOString().slice(0,7);
+  const months=Object.keys(byMonth).filter(m=>m).sort().reverse();
+  document.getElementById('view-stats').innerHTML=`
+    <div class="stat"><div class="muted" style="color:rgba(255,255,255,.8)">Прибыль за ${now.slice(5)}.${now.slice(0,4)}</div>
+      <div class="big">${money(byMonth[now]||0)}</div></div>
+    <div class="card"><div class="row"><span class="muted">Всего за всё время</span><b style="color:var(--green)">${money(total)}</b></div></div>
+    <div class="card">
+      <div class="muted" style="margin-bottom:6px">По месяцам</div>
+      ${months.length?months.map(m=>`<div class="month"><span>${m.slice(5)}.${m.slice(0,4)}</span><b>${money(byMonth[m])}</b></div>`).join('')
+      :'<div class="muted">Записей пока нет</div>'}
+    </div>`;
+}
+
+function openModal(html){document.getElementById('sheet').innerHTML=html;document.getElementById('modal').classList.add('open');}
+function closeModal(){document.getElementById('modal').classList.remove('open');render();}
+
+function openAddClient(){
+  openModal(`<h2>Новый клиент</h2>
+    <div class="label">Имя</div><input id="f-name" placeholder="Анна">
+    <div class="label">Телефон</div><input id="f-phone" type="tel" inputmode="tel" placeholder="+7 900 000-00-00">
+    <div class="label">Заметка (инструмент, пожелания)</div><textarea id="f-note" rows="2"></textarea>
+    <div class="flex"><button class="btn ghost" onclick="closeModal()">Отмена</button>
+    <button class="btn" onclick="addClient()">Добавить</button></div>`);
+}
+function addClient(){
+  const name=document.getElementById('f-name').value.trim();
+  if(!name){alert('Введите имя');return;}
+  db.clients.push({id:uid(),name,phone:document.getElementById('f-phone').value.trim(),note:document.getElementById('f-note').value.trim(),jobs:[]});
+  save();closeModal();
+}
+
+function openClient(id){
+  const c=db.clients.find(x=>x.id===id); if(!c)return;
+  const jobs=[...c.jobs].sort((a,b)=>(b.date||'').localeCompare(a.date||''));
+  openModal(`<h2>${esc(c.name)}</h2>
+    ${c.phone?`<a class="c-phone" href="tel:${esc(c.phone)}">&#9742; ${esc(c.phone)}</a>`:''}
+    ${c.note?`<div class="muted" style="margin-top:6px">${esc(c.note)}</div>`:''}
+    <div class="label">История работ</div>
+    ${jobs.length?jobs.map((j,i)=>`<div class="job"><span>${fmtDate(j.date)} · ${esc(j.service||'заточка')}</span>
+      <span><b style="color:var(--green)">${money(j.price)}</b>
+      <span class="del" onclick="delJob('${c.id}',${c.jobs.indexOf(j)})"> ✕</span></span></div>`).join('')
+    :'<div class="muted">Пока нет работ</div>'}
+    <div class="label">Добавить работу</div>
+    <div class="grid2">
+      <input id="f-date" type="date" value="${new Date().toISOString().slice(0,10)}">
+      <input id="f-price" type="number" inputmode="decimal" placeholder="Цена, ₽">
+    </div>
+    <input id="f-service" placeholder="Что сделали (заточка маникюрных ножниц…)" style="margin-top:10px">
+    <div class="flex"><button class="btn ghost" onclick="delClient('${c.id}')">Удалить клиента</button>
+    <button class="btn" onclick="addJob('${c.id}')">Сохранить</button></div>`);
+}
+function addJob(id){
+  const c=db.clients.find(x=>x.id===id);
+  const price=document.getElementById('f-price').value;
+  if(!price){alert('Введите цену');return;}
+  c.jobs.push({date:document.getElementById('f-date').value,service:document.getElementById('f-service').value.trim(),price:Number(price)});
+  save();closeModal();
+}
+function delJob(cid,idx){const c=db.clients.find(x=>x.id===cid);c.jobs.splice(idx,1);save();openClient(cid);}
+function delClient(cid){
+  if(!confirm('Удалить клиента вместе со всеми записями?'))return;
+  db.clients=db.clients.filter(x=>x.id!==cid);save();closeModal();
+}
+
+function exportData(){
+  const a=document.createElement('a');
+  a.href=URL.createObjectURL(new Blob([JSON.stringify(db,null,2)],{type:'application/json'}));
+  a.download='zatochka-backup.json';a.click();
+}
+function importData(inp){
+  const f=inp.files[0]; if(!f)return;
+  const r=new FileReader();
+  r.onload=()=>{try{const d=JSON.parse(r.result);if(d.clients){db=d;save();render();alert('Загружено: клиентов — '+d.clients.length);}}catch(e){alert('Не удалось прочитать файл');}};
+  r.readAsText(f);
+}
+
+render();
+</script>
+</body>
+</html>
